@@ -39,6 +39,21 @@ import java.time.Instant
  *  - the rotating witness claim QR (claim_url from tv-heartbeat)
  *  - the morning activation banner (today's code while PENDING)
  * and executes server commands delivered through PlayerState.
+ *
+ * F2d · There are NO local playback controls (the layout's
+ * PlayerView has use_controller=false): this screen is a managed
+ * node and the server governs playback. What remains is not user
+ * control: the Android lifecycle (pause when the window is gone)
+ * and server commands (PAUSE/RESUME/REFRESH). The only deliberate
+ * on-screen action is «Cerrar» — a clean exit that stops playback
+ * and the heartbeat service; presence then expires by the
+ * server's 60 s rule (the button declares nothing).
+ *
+ * F2d · While the server has not certified this screen's alta,
+ * the playlist comes back empty with certification_status
+ * PENDING: the screen shows «ESPERANDO CERTIFICACIÓN» and keeps
+ * polling — the moment certification lands, the next poll brings
+ * the real playlist and playback fires by itself.
  */
 class MainActivity : AppCompatActivity() {
 
@@ -53,6 +68,15 @@ class MainActivity : AppCompatActivity() {
         override fun run() {
             publishPlayerState()
             stateHandler.postDelayed(this, STATE_UPDATE_MS)
+        }
+    }
+
+    // F2d · While waiting for certification, re-poll the playlist:
+    // certification is a server act and the player must fire by
+    // itself on the first poll that brings content.
+    private val certRetry = object : Runnable {
+        override fun run() {
+            loadPlaylist()
         }
     }
 
@@ -73,8 +97,22 @@ class MainActivity : AppCompatActivity() {
             return
         }
 
+        binding.btnClosePlayer.setOnClickListener { closePlayer() }
+
         registerPlayerStateBridge()
         validateTokenAndStart()
+    }
+
+    /**
+     * F2d · «Cerrar»: the deliberate exit. Stops playback and —
+     * through onDestroy — the heartbeat service and the shared
+     * state. No goodbye is sent: presence expires by the server's
+     * canonical 60 s rule, exactly as with a power cut.
+     */
+    private fun closePlayer() {
+        stateHandler.removeCallbacks(certRetry)
+        player?.stop()
+        finish()
     }
 
     private fun registerPlayerStateBridge() {
@@ -189,7 +227,20 @@ class MainActivity : AppCompatActivity() {
                 onSuccess = { playlist ->
                     currentVideos = playlist.videos
                     if (currentVideos.isNotEmpty()) {
+                        // Certified (or content available): the
+                        // waiting state, if shown, lifts and
+                        // playback fires by itself.
+                        stateHandler.removeCallbacks(certRetry)
+                        binding.layoutCertPending.visibility = View.GONE
                         playVideo(0)
+                    } else if (playlist.certification_status == "PENDING") {
+                        // F2d · The gate is closed: no content may
+                        // arrive for this screen yet. Say so on a
+                        // full screen — never a dead screen or a
+                        // silent error — and keep polling.
+                        binding.layoutCertPending.visibility = View.VISIBLE
+                        stateHandler.removeCallbacks(certRetry)
+                        stateHandler.postDelayed(certRetry, CERT_POLL_MS)
                     } else {
                         Toast.makeText(
                             this@MainActivity,
@@ -229,10 +280,10 @@ class MainActivity : AppCompatActivity() {
         playVideo(nextIndex)
     }
 
-    private fun playPreviousVideo() {
-        val prevIndex = if (currentVideoIndex > 0) currentVideoIndex - 1 else currentVideos.size - 1
-        playVideo(prevIndex)
-    }
+    // F2d · playPreviousVideo() is gone with the rest of the local
+    // transport controls: no pause/seek/next exists on this node.
+    // pausePlayback/resumePlayback below are SERVER commands
+    // (PlayerState bridge), not user controls.
 
     fun pausePlayback() {
         player?.pause()
@@ -276,6 +327,7 @@ class MainActivity : AppCompatActivity() {
     override fun onDestroy() {
         super.onDestroy()
         stateHandler.removeCallbacks(stateUpdater)
+        stateHandler.removeCallbacks(certRetry)
         // F2c · The heartbeat dies with the player. HeartbeatService
         // is START_STICKY and would otherwise keep reporting idle
         // every 20 s, refreshing the screen's last_seen_at on the
@@ -304,5 +356,6 @@ class MainActivity : AppCompatActivity() {
 
     companion object {
         private const val STATE_UPDATE_MS = 2000L
+        private const val CERT_POLL_MS = 20000L
     }
 }

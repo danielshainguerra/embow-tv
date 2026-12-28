@@ -5,13 +5,16 @@
     android:layout_height="match_parent"
     android:background="@color/black">
 
+    <!-- F2d · NO local playback controls: this screen is a managed
+         node and the server governs playback. use_controller=false
+         removes pause/seek/next and every on-screen transport
+         control; the old custom_player_controls layout is deleted. -->
     <androidx.media3.ui.PlayerView
         android:id="@+id/player_view"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         app:show_buffering="when_playing"
-        app:use_controller="true"
-        app:controller_layout_id="@layout/custom_player_controls" />
+        app:use_controller="false" />
 
     <TextView
         android:id="@+id/tv_video_title"
@@ -72,6 +75,71 @@
             android:text="Escanea y gana"
             android:textSize="13sp"
             android:textColor="@color/white" />
+    </LinearLayout>
+
+    <!-- F2d · Deliberate exit: a visible, focusable «Cerrar». It
+         stops playback and the heartbeat service with the player
+         (onDestroy does the same as a safety net). Presence is NOT
+         declared here: it expires by the server's 60 s rule. -->
+    <Button
+        android:id="@+id/btn_close_player"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_margin="20dp"
+        android:background="#B0000000"
+        android:focusable="true"
+        android:paddingStart="18dp"
+        android:paddingTop="10dp"
+        android:paddingEnd="18dp"
+        android:paddingBottom="10dp"
+        android:text="✕ Cerrar"
+        android:textColor="@color/white"
+        android:textSize="14sp"
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintStart_toStartOf="parent" />
+
+    <!-- F2d · «ESPERANDO CERTIFICACIÓN»: the honest full-screen
+         state while the server has not certified this screen's
+         alta. The playlist endpoint returns no content until
+         certification, so instead of a dead black screen or a
+         silent error the node says what is happening; the player
+         keeps polling and fires by itself once certified. -->
+    <LinearLayout
+        android:id="@+id/layout_cert_pending"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="#F2000000"
+        android:gravity="center"
+        android:orientation="vertical"
+        android:padding="48dp"
+        android:visibility="gone">
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="14dp"
+            android:text="EMBOW VENUE"
+            android:textColor="#9EFFF7F0"
+            android:textSize="13sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="12dp"
+            android:gravity="center"
+            android:text="ESPERANDO CERTIFICACIÓN"
+            android:textColor="@color/white"
+            android:textSize="34sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:gravity="center"
+            android:text="Esta pantalla ya está dada de alta. En cuanto EMBOW certifique el registro, la música empezará a sonar sola — no necesitas hacer nada más aquí."
+            android:textColor="#CCFFF7F0"
+            android:textSize="16sp" />
     </LinearLayout>
 
 </androidx.constraintlayout.widget.ConstraintLayout>

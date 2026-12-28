@@ -67,6 +67,26 @@ class EmbowRepository(
         }
     }
 
+    /**
+     * F2d · Cancel the current pairing attempt server-side. The
+     * pairing screen closes immediately regardless of the outcome
+     * (a screen without connection cannot wait on the server);
+     * when the call lands, the session is EXPIRED in the act and
+     * the code can never be reused. If it cannot land, the
+     * session still dies on its own 10-minute TTL.
+     */
+    suspend fun cancelPairing(pairingCode: String): Result<Unit> {
+        return try {
+            val result = apiClient.cancelPairing(getDeviceId(), pairingCode)
+            result.fold(
+                onSuccess = { Result.success(Unit) },
+                onFailure = { exception -> Result.failure(exception) }
+            )
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
     suspend fun validateDeviceToken(): Result<Boolean> {
         val token = getDeviceToken() ?: return Result.failure(Exception("No device token"))
         return try {
