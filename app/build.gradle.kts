@@ -19,8 +19,22 @@ android {
         versionCode = 1
         versionName = "1.0.0"
 
-        val supabaseUrl = System.getenv("SUPABASE_URL") ?: "https://your-project.supabase.co"
-        val supabaseAnonKey = System.getenv("SUPABASE_ANON_KEY") ?: "your-anon-key"
+        // Never ship the template placeholders again: an APK built without
+        // these variables called a nonexistent Supabase host and the pairing
+        // screen sat on an empty white box (found live, 2026-12-27). CI
+        // provides both variables from the repository secrets.
+        val supabaseUrl = System.getenv("SUPABASE_URL")?.takeIf { it.isNotBlank() }
+            ?: throw GradleException(
+                "SUPABASE_URL is not set. Export SUPABASE_URL and SUPABASE_ANON_KEY " +
+                    "(the EMBOW project's public client config) before building; " +
+                    "building with placeholder values is refused."
+            )
+        val supabaseAnonKey = System.getenv("SUPABASE_ANON_KEY")?.takeIf { it.isNotBlank() }
+            ?: throw GradleException(
+                "SUPABASE_ANON_KEY is not set. Export SUPABASE_URL and SUPABASE_ANON_KEY " +
+                    "(the EMBOW project's public client config) before building; " +
+                    "building with placeholder values is refused."
+            )
 
         buildConfigField("String", "SUPABASE_URL", "\"$supabaseUrl\"")
         buildConfigField("String", "SUPABASE_ANON_KEY", "\"$supabaseAnonKey\"")

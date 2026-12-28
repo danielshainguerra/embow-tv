@@ -10,4 +10,5 @@
     <string name="pairing_sub">Ingresa este código en tu panel de EMBOW y esta pantalla queda lista para sonar.</string>
     <string name="pairing_sub_waiting">Ya casi. En cuanto confirmes el código en tu panel, esta pantalla se activa y la música empieza a sonar.</string>
     <string name="pairing_connecting">Conectando con EMBOW para obtener tu código…</string>
+    <string name="pairing_error_sub">Esta pantalla no logra contactar el servidor de EMBOW. Revisa la conexión a internet del venue: lo seguirá intentando automáticamente.</string>
 </resources>
