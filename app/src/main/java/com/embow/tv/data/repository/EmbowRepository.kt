@@ -1,6 +1,10 @@
 package com.embow.tv.data.repository
 
+import android.os.Build
+import com.embow.tv.BuildConfig
+import com.embow.tv.data.models.DeviceIntegrity
 import com.embow.tv.data.models.HeartbeatResponse
+import com.embow.tv.data.models.HeartbeatTelemetry
 import com.embow.tv.data.models.PlaylistResponse
 import com.embow.tv.data.network.ApiClient
 import com.embow.tv.data.storage.SecureStorage
@@ -16,14 +20,43 @@ class EmbowRepository(
 
     fun getDeviceToken(): String? = secureStorage.getDeviceToken()
 
+    /**
+     * F2 · The pairing code is minted by the server (pair-device).
+     * Returns the code to display; polling then happens through
+     * claimDeviceToken with this exact code.
+     */
+    suspend fun pairDevice(): Result<String> {
+        return try {
+            val result = apiClient.pairDevice(
+                deviceId = getDeviceId(),
+                deviceModel = Build.MODEL,
+                appVersion = BuildConfig.VERSION_NAME
+            )
+            result.fold(
+                onSuccess = { response -> Result.success(response.pairing_code) },
+                onFailure = { exception -> Result.failure(exception) }
+            )
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
     suspend fun claimDeviceToken(pairingCode: String): Result<String> {
         val deviceId = getDeviceId()
         return try {
             val result = apiClient.claimDeviceToken(deviceId, pairingCode)
             result.fold(
                 onSuccess = { response ->
-                    secureStorage.setDeviceToken(response.device_token)
-                    Result.success(response.device_token)
+                    // The token is stored ONLY when the server actually
+                    // issued one. A PENDING answer carries no token and
+                    // never reaches this branch (ApiClient fails it).
+                    val token = response.device_token
+                    if (token != null) {
+                        secureStorage.setDeviceToken(token)
+                        Result.success(token)
+                    } else {
+                        Result.failure(IllegalStateException("Pairing not yet activated (PENDING)"))
+                    }
                 },
                 onFailure = { exception ->
                     Result.failure(exception)
@@ -40,7 +73,9 @@ class EmbowRepository(
             val result = apiClient.deviceAuth(token)
             result.fold(
                 onSuccess = { response ->
-                    if (response.authenticated) {
+                    // device-auth has no "authenticated" field: HTTP 200
+                    // with a device_id for OUR device is the proof.
+                    if (response.device_id != null) {
                         Result.success(true)
                     } else {
                         clearActivation()
@@ -70,12 +105,14 @@ class EmbowRepository(
     suspend fun sendHeartbeat(
         status: String,
         nowPlaying: String?,
-        positionMs: Long?
+        positionMs: Long?,
+        telemetry: HeartbeatTelemetry?,
+        integrity: DeviceIntegrity?
     ): Result<HeartbeatResponse> {
         val token = getDeviceToken() ?: return Result.failure(Exception("No device token"))
         val deviceId = getDeviceId()
         return try {
-            apiClient.sendHeartbeat(token, deviceId, status, nowPlaying, positionMs)
+            apiClient.sendHeartbeat(token, deviceId, status, nowPlaying, positionMs, telemetry, integrity)
         } catch (e: Exception) {
             Result.failure(e)
         }
