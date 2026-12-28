@@ -9,9 +9,25 @@ data class ClaimTokenRequest(
 // the venue has not activated the device yet, and only includes a real
 // device_token once the session is ACTIVATED. device_token is
 // therefore nullable: a null token means "not yet", never success.
+// F2d: the response also carries the screen's certification_status
+// (activate-device already ran server certification by then).
 data class ClaimTokenResponse(
     val status: String?,
-    val device_token: String?
+    val device_token: String?,
+    val certification_status: String? = null
+)
+
+// F2d · cancel-pairing: the pairing screen's «Cerrar» terminates the
+// pending session server-side (status -> EXPIRED, raw token wiped),
+// so the code shown can never be activated or claimed afterwards.
+data class CancelPairingRequest(
+    val device_id: String,
+    val pairing_code: String
+)
+
+data class CancelPairingResponse(
+    val ok: Boolean?,
+    val status: String?
 )
 
 data class PairDeviceRequest(
@@ -39,11 +55,17 @@ data class DeviceAuthRequest(
 data class DeviceAuthResponse(
     val device_id: String?,
     val venue_id: String?,
-    val status: String?
+    val status: String?,
+    // F2d · the screen's certification state, as of this auth
+    val certification_status: String? = null
 )
 
 data class PlaylistResponse(
-    val videos: List<Video>
+    val videos: List<Video>,
+    // F2d · "PENDING" with an empty list means the certification
+    // gate is closed (NOT an empty schedule): the player shows
+    // «ESPERANDO CERTIFICACIÓN» and keeps polling.
+    val certification_status: String? = null
 )
 
 data class Video(
@@ -98,7 +120,9 @@ data class HeartbeatResponse(
     val commands: List<Command>?,
     val play_id: String?,
     val claim: ClaimInfo?,
-    val daily_activation: DailyActivation?
+    val daily_activation: DailyActivation?,
+    // F2d · echoed on every heartbeat by process_tv_heartbeat
+    val certification_status: String? = null
 )
 
 data class Command(

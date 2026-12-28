@@ -97,6 +97,39 @@ class ApiClient(private val supabaseUrl: String, private val supabaseAnonKey: St
         }
     }
 
+    /**
+     * F2d · Terminate this device's pending pairing session
+     * (cancel-pairing). Possession of device_id + the code shown
+     * on this screen is the credential, exactly like
+     * claim-device-token. After this call the code is dead:
+     * the session is EXPIRED and any raw token is wiped.
+     */
+    fun cancelPairing(deviceId: String, pairingCode: String): Result<CancelPairingResponse> {
+        return try {
+            val requestBody = CancelPairingRequest(deviceId, pairingCode)
+            val json = gson.toJson(requestBody)
+
+            val request = Request.Builder()
+                .url(buildUrl("cancel-pairing"))
+                .addHeader("apikey", supabaseAnonKey)
+                .addHeader("Content-Type", "application/json")
+                .post(json.toRequestBody(jsonMediaType))
+                .build()
+
+            val response = client.newCall(request).execute()
+            val responseBody = response.body?.string()
+
+            if (response.isSuccessful && responseBody != null) {
+                val cancelResponse = gson.fromJson(responseBody, CancelPairingResponse::class.java)
+                Result.success(cancelResponse)
+            } else {
+                Result.failure(Exception("Failed to cancel pairing: ${response.code} - $responseBody"))
+            }
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
     fun deviceAuth(deviceToken: String): Result<DeviceAuthResponse> {
         return try {
             val request = Request.Builder()
