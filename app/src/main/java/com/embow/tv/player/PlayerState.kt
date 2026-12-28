@@ -37,4 +37,27 @@ object PlayerState {
     /** Set by MainActivity; invoked on the main thread when claim or
      *  dailyActivation changes so overlays can re-render. */
     @Volatile var onDisplayUpdate: (() -> Unit)? = null
+
+    /**
+     * F2c · Full reset of the shared session state.
+     *
+     * Called by MainActivity.onDestroy() together with stopping
+     * HeartbeatService: when the player is destroyed, NOTHING may
+     * keep describing this screen as playing or present. The
+     * service stops sending heartbeats, the server stops seeing
+     * signals, and screen presence expires by the canonical 60 s
+     * rule on every surface (panel, venue app, admin) instead of
+     * the service lingering in idle and refreshing last_seen_at.
+     */
+    fun reset() {
+        isPlaying = false
+        currentVideoId = null
+        positionMs = 0L
+        isForeground = false
+        volumePercent = null
+        claim = null
+        dailyActivation = null
+        commandHandler = null
+        onDisplayUpdate = null
+    }
 }
