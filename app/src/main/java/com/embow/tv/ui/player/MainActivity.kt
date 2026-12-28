@@ -276,9 +276,17 @@ class MainActivity : AppCompatActivity() {
     override fun onDestroy() {
         super.onDestroy()
         stateHandler.removeCallbacks(stateUpdater)
-        if (PlayerState.commandHandler != null) PlayerState.commandHandler = null
-        if (PlayerState.onDisplayUpdate != null) PlayerState.onDisplayUpdate = null
-        PlayerState.isPlaying = false
+        // F2c · The heartbeat dies with the player. HeartbeatService
+        // is START_STICKY and would otherwise keep reporting idle
+        // every 20 s, refreshing the screen's last_seen_at on the
+        // server and making a closed player look present forever.
+        // Stop it explicitly and wipe the shared state; presence
+        // then expires by the canonical 60 s rule. No goodbye
+        // heartbeat is sent on purpose: a power or network cut
+        // cannot say goodbye either, so expiry — never farewell —
+        // is the source of truth.
+        stopService(Intent(this, HeartbeatService::class.java))
+        PlayerState.reset()
         player?.release()
         player = null
     }
