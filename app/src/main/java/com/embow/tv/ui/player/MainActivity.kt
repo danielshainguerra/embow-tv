@@ -1,7 +1,12 @@
 package com.embow.tv.ui.player
 
+import android.content.Context
 import android.content.Intent
+import android.media.AudioManager
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.view.View
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
@@ -14,10 +19,27 @@ import com.embow.tv.data.network.ApiClient
 import com.embow.tv.data.repository.EmbowRepository
 import com.embow.tv.data.storage.SecureStorage
 import com.embow.tv.databinding.ActivityMainBinding
+import com.embow.tv.player.PlayerState
 import com.embow.tv.service.HeartbeatService
 import com.embow.tv.ui.pairing.PairingActivity
+import com.embow.tv.util.QRCodeGenerator
 import kotlinx.coroutines.launch
+import java.time.Instant
 
+/**
+ * F2/F2b · Player activity.
+ *
+ * Publishes live playback state into PlayerState (read by
+ * HeartbeatService): current video, position, playing, window focus
+ * (foreground) and volume. The foreground signal is part of the
+ * integrity evidence — the server rejects plays whose app left the
+ * foreground while claiming to play.
+ *
+ * Also renders the two server-driven overlays:
+ *  - the rotating witness claim QR (claim_url from tv-heartbeat)
+ *  - the morning activation banner (today's code while PENDING)
+ * and executes server commands delivered through PlayerState.
+ */
 class MainActivity : AppCompatActivity() {
 
     private lateinit var binding: ActivityMainBinding
@@ -25,6 +47,14 @@ class MainActivity : AppCompatActivity() {
     private var player: ExoPlayer? = null
     private var currentVideos: List<Video> = emptyList()
     private var currentVideoIndex = 0
+
+    private val stateHandler = Handler(Looper.getMainLooper())
+    private val stateUpdater = object : Runnable {
+        override fun run() {
+            publishPlayerState()
+            stateHandler.postDelayed(this, STATE_UPDATE_MS)
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -43,7 +73,63 @@ class MainActivity : AppCompatActivity() {
             return
         }
 
+        registerPlayerStateBridge()
         validateTokenAndStart()
+    }
+
+    private fun registerPlayerStateBridge() {
+        PlayerState.commandHandler = { command ->
+            when (command.type) {
+                "REFRESH" -> refreshPlaylist()
+                "PAUSE" -> pausePlayback()
+                "RESUME" -> resumePlayback()
+                // REBOOT is handled by HeartbeatService itself.
+            }
+        }
+        PlayerState.onDisplayUpdate = { refreshOverlays() }
+        PlayerState.isForeground = hasWindowFocus()
+        stateHandler.post(stateUpdater)
+    }
+
+    private fun publishPlayerState() {
+        PlayerState.isPlaying = player?.isPlaying ?: false
+        PlayerState.positionMs = player?.currentPosition ?: 0L
+        PlayerState.currentVideoId = getCurrentVideoId()
+        val audio = getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+        if (audio != null) {
+            val max = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
+            if (max > 0) {
+                PlayerState.volumePercent =
+                    (audio.getStreamVolume(AudioManager.STREAM_MUSIC) * 100) / max
+            }
+        }
+    }
+
+    private fun refreshOverlays() {
+        // Witness claim QR: visible only while the claim is unexpired.
+        val claim = PlayerState.claim
+        val claimValid = claim != null && try {
+            Instant.parse(claim.expires_at).isAfter(Instant.now())
+        } catch (e: Exception) {
+            false
+        }
+        if (claimValid && claim != null) {
+            binding.ivClaimQr.setImageBitmap(QRCodeGenerator.generateQRCode(claim.claim_url, 400))
+            binding.claimQrContainer.visibility = View.VISIBLE
+        } else {
+            binding.claimQrContainer.visibility = View.GONE
+        }
+
+        // Morning activation banner: only while today's event is
+        // PENDING and the server handed us the code to show.
+        val activation = PlayerState.dailyActivation
+        if (activation != null && activation.status == "PENDING" && !activation.code.isNullOrBlank()) {
+            binding.tvDailyActivation.text =
+                "Código de activación de hoy: ${activation.code} — confírmalo en tu panel EMBOW"
+            binding.tvDailyActivation.visibility = View.VISIBLE
+        } else {
+            binding.tvDailyActivation.visibility = View.GONE
+        }
     }
 
     private fun validateTokenAndStart() {
@@ -135,6 +221,7 @@ class MainActivity : AppCompatActivity() {
         player?.play()
 
         binding.tvVideoTitle.text = video.title
+        PlayerState.currentVideoId = video.id
     }
 
     private fun playNextVideo() {
@@ -178,8 +265,20 @@ class MainActivity : AppCompatActivity() {
         startService(intent)
     }
 
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        // The integrity layer's foreground signal: window focus, not
+        // just lifecycle. An overlay stealing focus pauses the claim
+        // of "playing in front of the audience".
+        PlayerState.isForeground = hasFocus
+    }
+
     override fun onDestroy() {
         super.onDestroy()
+        stateHandler.removeCallbacks(stateUpdater)
+        if (PlayerState.commandHandler != null) PlayerState.commandHandler = null
+        if (PlayerState.onDisplayUpdate != null) PlayerState.onDisplayUpdate = null
+        PlayerState.isPlaying = false
         player?.release()
         player = null
     }
@@ -187,10 +286,15 @@ class MainActivity : AppCompatActivity() {
     override fun onPause() {
         super.onPause()
         player?.pause()
+        PlayerState.isPlaying = false
     }
 
     override fun onResume() {
         super.onResume()
         player?.play()
+    }
+
+    companion object {
+        private const val STATE_UPDATE_MS = 2000L
     }
 }

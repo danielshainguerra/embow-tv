@@ -26,4 +26,52 @@
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintEnd_toEndOf="parent" />
 
+    <!-- F2 · Morning activation banner: shows today's one-time code
+         while the server reports the activation as PENDING. A person
+         in the venue reads it and confirms it from the venue panel. -->
+    <TextView
+        android:id="@+id/tv_daily_activation"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="76dp"
+        android:padding="12dp"
+        android:textSize="18sp"
+        android:textColor="@color/white"
+        android:background="#B0000000"
+        android:textStyle="bold"
+        android:visibility="gone"
+        app:layout_constraintTop_toTopOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintEnd_toEndOf="parent" />
+
+    <!-- F2 · Witness claim QR: the rotating claim_url for the play in
+         course, painted while the server reports a live claim. -->
+    <LinearLayout
+        android:id="@+id/claim_qr_container"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_margin="20dp"
+        android:orientation="vertical"
+        android:gravity="center"
+        android:padding="10dp"
+        android:background="#B0000000"
+        android:visibility="gone"
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintEnd_toEndOf="parent">
+
+        <ImageView
+            android:id="@+id/iv_claim_qr"
+            android:layout_width="148dp"
+            android:layout_height="148dp"
+            android:contentDescription="Código QR para testigos" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:text="Escanea y gana"
+            android:textSize="13sp"
+            android:textColor="@color/white" />
+    </LinearLayout>
+
 </androidx.constraintlayout.widget.ConstraintLayout>

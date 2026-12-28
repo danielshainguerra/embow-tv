@@ -2,7 +2,6 @@ package com.embow.tv.ui.pairing
 
 import android.content.Intent
 import android.os.Bundle
-import android.view.View
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
@@ -16,8 +15,15 @@ import com.embow.tv.util.QRCodeGenerator
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import kotlin.random.Random
 
+/**
+ * F2 · Pairing.
+ *
+ * The pairing code is minted by the SERVER (pair-device) and only
+ * then displayed. The previous version invented a random code
+ * locally, so the code on screen could never match the one the
+ * venue enters in the panel and activation was impossible.
+ */
 class PairingActivity : AppCompatActivity() {
 
     private lateinit var binding: ActivityPairingBinding
@@ -64,26 +70,37 @@ class PairingActivity : AppCompatActivity() {
 
     private fun setupPairing() {
         val deviceId = repository.getDeviceId()
-        pairingCode = generatePairingCode()
-
         binding.tvDeviceId.text = "Device ID: $deviceId"
-        binding.tvPairingCode.text = pairingCode
+        binding.tvPairingCode.text = "······"
+        binding.tvInstructions.text = "Conectando con EMBOW para obtener tu código…"
 
-        val qrContent = "embow://pair?code=$pairingCode&device=$deviceId"
-        val qrBitmap = QRCodeGenerator.generateQRCode(qrContent, 400)
-        binding.ivQrCode.setImageBitmap(qrBitmap)
+        lifecycleScope.launch {
+            val result = repository.pairDevice()
+            result.fold(
+                onSuccess = { code ->
+                    pairingCode = code
+                    binding.tvPairingCode.text = pairingCode
 
-        binding.tvInstructions.text =
-            "1. Visit app.embow.com on your phone or computer\n" +
-            "2. Scan this QR code or enter code: $pairingCode\n" +
-            "3. Wait for activation..."
+                    val qrContent = "embow://pair?code=$pairingCode&device=$deviceId"
+                    val qrBitmap = QRCodeGenerator.generateQRCode(qrContent, 400)
+                    binding.ivQrCode.setImageBitmap(qrBitmap)
 
-        startPolling()
-    }
+                    binding.tvInstructions.text =
+                        "1. Entra al panel de tu venue en EMBOW\n" +
+                        "2. Ve a Pantallas → Agregar pantalla\n" +
+                        "3. Ingresa el código: $pairingCode\n" +
+                        "4. Espera la activación…"
 
-    private fun generatePairingCode(): String {
-        val chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
-        return (1..6).map { chars[Random.nextInt(chars.length)] }.joinToString("")
+                    startPolling()
+                },
+                onFailure = { e ->
+                    binding.tvInstructions.text =
+                        "No se pudo obtener el código de emparejamiento (${e.message}). Reintentando…"
+                    delay(5000)
+                    if (!isFinishing) setupPairing()
+                }
+            )
+        }
     }
 
     private fun startPolling() {
@@ -96,6 +113,7 @@ class PairingActivity : AppCompatActivity() {
     }
 
     private suspend fun checkActivation() {
+        if (pairingCode.isEmpty()) return
         val result = repository.claimDeviceToken(pairingCode)
         result.fold(
             onSuccess = {
@@ -105,6 +123,7 @@ class PairingActivity : AppCompatActivity() {
                 }
             },
             onFailure = {
+                // Includes the PENDING case: keep polling silently.
             }
         )
     }

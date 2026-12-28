@@ -5,17 +5,41 @@ data class ClaimTokenRequest(
     val pairing_code: String
 )
 
+// claim-device-token answers { status: "PENDING" } with HTTP 200 while
+// the venue has not activated the device yet, and only includes a real
+// device_token once the session is ACTIVATED. device_token is
+// therefore nullable: a null token means "not yet", never success.
 data class ClaimTokenResponse(
-    val device_token: String
+    val status: String?,
+    val device_token: String?
+)
+
+data class PairDeviceRequest(
+    val device_id: String,
+    val platform: String = "ANDROID_TV",
+    val device_model: String?,
+    val app_version: String?
+)
+
+// The pairing code is minted by the server (pair-device). The TV must
+// never invent one locally: activate-device can only match a code the
+// server issued.
+data class PairDeviceResponse(
+    val pairing_code: String,
+    val expires_at: String?
 )
 
 data class DeviceAuthRequest(
     val device_token: String
 )
 
+// device-auth returns the device record on success (HTTP 200) and an
+// error body otherwise. There is no "authenticated" field in the
+// response — a successful call with a device_id IS the authentication.
 data class DeviceAuthResponse(
-    val authenticated: Boolean,
-    val device_id: String?
+    val device_id: String?,
+    val venue_id: String?,
+    val status: String?
 )
 
 data class PlaylistResponse(
@@ -27,19 +51,54 @@ data class Video(
     val title: String,
     val url: String,
     val thumbnail: String?,
-    val duration: Int?
+    val duration: Int?,
+    val campaign_id: String?
+)
+
+data class HeartbeatTelemetry(
+    val is_foreground: Boolean,
+    val player_state: String,
+    val volume_percent: Int?,
+    val user_agent: String
+)
+
+// F2b attestation intake. The app is sideloaded, so Play Integrity
+// licensing/recognition verdicts cannot pass for it; the server
+// policy binds EMBOW's own signing certificate instead (see
+// docs/f2-tv-circuit-integrity.md in the web repo). play_integrity_token
+// is only sent when a token was actually obtained.
+data class DeviceIntegrity(
+    val signing_cert_sha256: String?,
+    val play_integrity_token: String?
 )
 
 data class HeartbeatRequest(
     val device_id: String,
     val status: String,
     val now_playing: String?,
-    val position_ms: Long?
+    val position_ms: Long?,
+    val telemetry: HeartbeatTelemetry?,
+    val integrity: DeviceIntegrity?
+)
+
+data class ClaimInfo(
+    val token: String,
+    val claim_url: String,
+    val expires_at: String
+)
+
+data class DailyActivation(
+    val status: String,
+    val date: String?,
+    val code: String?
 )
 
 data class HeartbeatResponse(
     val success: Boolean,
-    val commands: List<Command>
+    val commands: List<Command>?,
+    val play_id: String?,
+    val claim: ClaimInfo?,
+    val daily_activation: DailyActivation?
 )
 
 data class Command(

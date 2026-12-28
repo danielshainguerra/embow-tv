@@ -25,6 +25,45 @@ class ApiClient(private val supabaseUrl: String, private val supabaseAnonKey: St
         return "$functionsBaseUrl/$functionName"
     }
 
+    /**
+     * Ask the server to mint a pairing code for this device
+     * (pair-device). The code comes from the server — a locally
+     * invented code can never match activate-device.
+     */
+    fun pairDevice(deviceId: String, deviceModel: String?, appVersion: String?): Result<PairDeviceResponse> {
+        return try {
+            val requestBody = PairDeviceRequest(
+                device_id = deviceId,
+                device_model = deviceModel,
+                app_version = appVersion
+            )
+            val json = gson.toJson(requestBody)
+
+            val request = Request.Builder()
+                .url(buildUrl("pair-device"))
+                .addHeader("apikey", supabaseAnonKey)
+                .addHeader("Content-Type", "application/json")
+                .post(json.toRequestBody(jsonMediaType))
+                .build()
+
+            val response = client.newCall(request).execute()
+            val responseBody = response.body?.string()
+
+            if (response.isSuccessful && responseBody != null) {
+                val pairResponse = gson.fromJson(responseBody, PairDeviceResponse::class.java)
+                if (pairResponse?.pairing_code != null) {
+                    Result.success(pairResponse)
+                } else {
+                    Result.failure(Exception("pair-device returned no pairing_code"))
+                }
+            } else {
+                Result.failure(Exception("Failed to pair device: ${response.code} - $responseBody"))
+            }
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
     fun claimDeviceToken(deviceId: String, pairingCode: String): Result<ClaimTokenResponse> {
         return try {
             val requestBody = ClaimTokenRequest(deviceId, pairingCode)
@@ -42,7 +81,14 @@ class ApiClient(private val supabaseUrl: String, private val supabaseAnonKey: St
 
             if (response.isSuccessful && responseBody != null) {
                 val claimResponse = gson.fromJson(responseBody, ClaimTokenResponse::class.java)
-                Result.success(claimResponse)
+                if (claimResponse?.device_token != null) {
+                    Result.success(claimResponse)
+                } else {
+                    // HTTP 200 with { status: "PENDING" } and no token:
+                    // the venue has not confirmed yet. That is not a
+                    // successful claim and no token may be stored.
+                    Result.failure(IllegalStateException("Pairing not yet activated (PENDING)"))
+                }
             } else {
                 Result.failure(Exception("Failed to claim token: ${response.code} - $responseBody"))
             }
@@ -104,10 +150,12 @@ class ApiClient(private val supabaseUrl: String, private val supabaseAnonKey: St
         deviceId: String,
         status: String,
         nowPlaying: String?,
-        positionMs: Long?
+        positionMs: Long?,
+        telemetry: HeartbeatTelemetry?,
+        integrity: DeviceIntegrity?
     ): Result<HeartbeatResponse> {
         return try {
-            val requestBody = HeartbeatRequest(deviceId, status, nowPlaying, positionMs)
+            val requestBody = HeartbeatRequest(deviceId, status, nowPlaying, positionMs, telemetry, integrity)
             val json = gson.toJson(requestBody)
 
             val request = Request.Builder()
