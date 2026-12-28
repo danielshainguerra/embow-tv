@@ -1,8 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Embow TV</string>
+    <string name="app_name">EMBOW Venue</string>
     <string name="qr_code_description">Pairing QR Code</string>
     <string name="play_pause">Play/Pause</string>
     <string name="previous">Previous</string>
     <string name="next">Next</string>
+
+    <!-- Pairing screen (approved mock copy) -->
+    <string name="pairing_sub">Ingresa este código en tu panel de EMBOW y esta pantalla queda lista para sonar.</string>
+    <string name="pairing_sub_waiting">Ya casi. En cuanto confirmes el código en tu panel, esta pantalla se activa y la música empieza a sonar.</string>
+    <string name="pairing_connecting">Conectando con EMBOW para obtener tu código…</string>
 </resources>
